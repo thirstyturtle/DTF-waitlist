@@ -110,8 +110,9 @@ pub async fn detect_highsec_focus(
         let system_info = app.esi_client.get_solar_system_info(incursion.staging_solar_system_id).await
             .map_err(|e| Madness::BadRequest(format!("Failed to fetch system info: {:?}", e)))?;
 
-        // Check if this is a highsec focus (security status >= 0.5)
-        if system_info.security_status >= 0.5 {
+        // Highsec focus: anything that displays as 0.5+ in game (true sec >= 0.45),
+        // the same cutoff the spawn bot uses.
+        if system_info.security_status >= 0.45 {
             // Get constellation name (use cache if available)
             let constellation_name = if let Some(cached_name) = constellation_cache.get(&incursion.constellation_id) {
                 cached_name.clone()
@@ -145,8 +146,11 @@ pub async fn check_and_update_focus(
     let new_constellation_id = detected_focus.as_ref().map(|(id, _)| *id);
     let new_focus_active = detected_focus.is_some();
 
-    // Check if focus has ended (transition from active to inactive)
-    let focus_ended = current_focus_active && !new_focus_active;
+    // The focus has ended when it disappears, or when a different constellation is now
+    // the focus (the old one despawned and a new one spawned between two checks).
+    let focus_ended = current_focus_active
+        && (!new_focus_active
+            || (current_constellation_id.is_some() && new_constellation_id != current_constellation_id));
     let focus_end_timestamp = if focus_ended {
         Some(chrono::Utc::now().timestamp())
     } else {

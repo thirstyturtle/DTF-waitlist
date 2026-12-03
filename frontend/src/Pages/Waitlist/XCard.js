@@ -426,7 +426,7 @@ export function XCard({ entry, fit, onAction }) {
       }
     >
       <XCardDOM.Head>
-        <span>{accountName}{entry.approved_alt_count > 0 && authContext.access["waitlist-view"] ? ` (${entry.approved_alt_count} DPS alts)` : ""}</span>
+        <span>{accountName}{entry.approved_alt_count > 0 && authContext.access["waitlist-view"] ? ` (Total DPS Characters: ${entry.approved_alt_count})` : ""}</span>
         <XCardDOM.Head.Badges>
           {tagImages}
           {approvalFlag}

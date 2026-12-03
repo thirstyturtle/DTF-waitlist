@@ -153,7 +153,7 @@ function PilotDisplay({ authContext }) {
           </div>
           <PilotTags style={{ flexWrap: "flex" }} tags={basicInfo && basicInfo.tags} />
           <div style={{ marginTop: "8px" }}>
-            <strong>Approved DPS Alts: </strong>
+            <strong>Total DPS Characters: </strong>
             {!editingAlts ? (
               <>
                 <span>{approvedAlts ? approvedAlts.approved_alt_count : 0}</span>

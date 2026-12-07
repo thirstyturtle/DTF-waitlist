@@ -225,8 +225,26 @@ fn build_access_levels() -> BTreeMap<String, BTreeSet<String>> {
         &mut result,
         "fc+",
         "admin",
-        vec!["commanders-manage:admin", "commanders-manage:fc+"],
+        vec![
+            "commanders-manage:admin",
+            "commanders-manage:fc+",
+            "commanders-manage:guide-editor",
+            "guides-edit",
+        ],
     );
+    // Guide Editor: can edit guides (text + images) and nothing else.
+    build_level(&mut result, "user", "guide-editor", vec!["guides-edit"]);
+
+    // FC roles that can also edit guides ("<role>-guides"), so one person can be
+    // an FC and a Guide Editor at the same time. Only admins can hand these out.
+    for role in ["trainee", "trainee-advanced", "fc", "fc+"].iter() {
+        let dest = format!("{}-guides", role);
+        build_level(&mut result, role, &dest, vec!["guides-edit"]);
+        result
+            .get_mut("admin")
+            .unwrap()
+            .insert(format!("commanders-manage:{}", dest));
+    }
 
     result
 }

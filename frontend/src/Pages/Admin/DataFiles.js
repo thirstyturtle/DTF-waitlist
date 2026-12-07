@@ -181,6 +181,9 @@ function GuideLocaleEditorWrapper({ filename, initialContent, onSave, onClose })
 
 function DataFilesAdmin() {
   const toastContext = React.useContext(ToastContext);
+  const authContext = React.useContext(AuthContext);
+  // Guide Editors (guides-edit without admin) only get the Guides section.
+  const isAdmin = !!authContext?.access?.["commanders-manage:admin"];
   const [files, setFiles] = React.useState(null);
   const [editingFile, setEditingFile] = React.useState(null);
   const [fileContent, setFileContent] = React.useState("");
@@ -191,7 +194,7 @@ function DataFilesAdmin() {
   const [addGuideOpen, setAddGuideOpen] = React.useState(false);
   const [deleteTarget, setDeleteTarget] = React.useState(null);
 
-  usePageTitle("Admin - Data Files");
+  usePageTitle(isAdmin ? "Admin - Data Files" : "Edit Guides");
 
   const loadFiles = React.useCallback(async () => {
     try {
@@ -315,7 +318,7 @@ function DataFilesAdmin() {
   if (!grouped) {
     return (
       <Content>
-        <PageTitle>Admin - Data Files</PageTitle>
+        <PageTitle>{isAdmin ? "Admin - Data Files" : "Edit Guides"}</PageTitle>
         <p>Loading...</p>
       </Content>
     );
@@ -359,23 +362,27 @@ function DataFilesAdmin() {
 
   return (
     <Content>
-      <PageTitle>Admin - Data Files</PageTitle>
-      <p style={{ marginBottom: "1em" }}>
-        Page translations and guides use grouped <code>slug.en.json</code> files. Home page files
-        include a form editor and full-page preview; guides support the same preview for markdown
-        content; navigation labels live in{" "}
-        <code>nav.*.json</code>; guides store markdown in the <code>body</code> field. A language
-        appears in the site language selector only when both <code>home</code> and <code>nav</code>{" "}
-        files exist for that locale. Changes go live after <strong>Save</strong>.
-        ALSO fc training guide restricted for fc and fc guides restricted to hq-fc have special icons when they exist.
-      </p>
-      <Buttons style={{ marginBottom: "1em" }}>
-        <NavLink to="/admin/skillplans" style={{ textDecoration: "none" }}>
-          <Button>Skill Plans Admin</Button>
-        </NavLink>
-      </Buttons>
+      <PageTitle>{isAdmin ? "Admin - Data Files" : "Edit Guides"}</PageTitle>
+      {isAdmin && (
+        <>
+          <p style={{ marginBottom: "1em" }}>
+            Page translations and guides use grouped <code>slug.en.json</code> files. Home page files
+            include a form editor and full-page preview; guides support the same preview for markdown
+            content; navigation labels live in{" "}
+            <code>nav.*.json</code>; guides store markdown in the <code>body</code> field. A language
+            appears in the site language selector only when both <code>home</code> and <code>nav</code>{" "}
+            files exist for that locale. Changes go live after <strong>Save</strong>.
+            ALSO fc training guide restricted for fc and fc guides restricted to hq-fc have special icons when they exist.
+          </p>
+          <Buttons style={{ marginBottom: "1em" }}>
+            <NavLink to="/admin/skillplans" style={{ textDecoration: "none" }}>
+              <Button>Skill Plans Admin</Button>
+            </NavLink>
+          </Buttons>
+        </>
+      )}
 
-      {grouped.configFiles.length > 0 && (
+      {isAdmin && grouped.configFiles.length > 0 && (
         <>
           <SectionHeader>
             <SectionTitle>Configuration</SectionTitle>
@@ -404,14 +411,18 @@ function DataFilesAdmin() {
         </>
       )}
 
-      <SectionHeader>
-        <SectionTitle>Page translations</SectionTitle>
-        <Button variant="secondary" onClick={() => setAddPageOpen(true)}>
-          Add page group
-        </Button>
-      </SectionHeader>
+      {isAdmin && (
+        <>
+          <SectionHeader>
+            <SectionTitle>Page translations</SectionTitle>
+            <Button variant="secondary" onClick={() => setAddPageOpen(true)}>
+              Add page group
+            </Button>
+          </SectionHeader>
 
-      {renderLocaleTable(grouped.pageGroups, "No page translation groups yet.")}
+          {renderLocaleTable(grouped.pageGroups, "No page translation groups yet.")}
+        </>
+      )}
 
       <SectionHeader>
         <SectionTitle>Guides</SectionTitle>

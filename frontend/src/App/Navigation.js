@@ -95,6 +95,11 @@ export function NavLinks({ whoami }) {
           {t("fc")}
         </NavBarLink>
       )}
+      {whoami && whoami.access["guides-edit"] && !whoami.access["commanders-manage:admin"] && (
+        <NavBarLink exact to="/admin/data-files">
+          Edit Guides
+        </NavBarLink>
+      )}
       {whoami && whoami.access["search"] && (
         <NavBarLink exact to="/fc/search">
           {t("search")}

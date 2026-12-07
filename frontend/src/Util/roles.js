@@ -6,6 +6,11 @@ export const ROLE_LABELS = {
   fc: "FC",
   "fc+": "FC Daycare",
   admin: "Admin",
+  "guide-editor": "Guide Editor",
+  "trainee-guides": "Training FC + Guide Editor",
+  "trainee-advanced-guides": "Solo + Guide Editor",
+  "fc-guides": "FC + Guide Editor",
+  "fc+-guides": "FC Daycare + Guide Editor",
 };
 
 export function roleLabel(role) {

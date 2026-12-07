@@ -126,13 +126,13 @@ export function Routes() {
         <AuthenticatedRoute component={<SkillPlans />} access="commanders-manage:admin" />
       </Route>
       <Route exact path="/admin/data-files">
-        <AuthenticatedRoute component={<DataFiles />} access="commanders-manage:admin" />
+        <AuthenticatedRoute component={<DataFiles />} access="guides-edit" />
       </Route>
       <Route exact path="/admin/preview/home/:locale">
         <AuthenticatedRoute component={<HomeLocalePreviewPage />} access="commanders-manage:admin" />
       </Route>
       <Route exact path="/admin/preview/guide/:slug/:locale">
-        <AuthenticatedRoute component={<GuideLocalePreviewPage />} access="commanders-manage:admin" />
+        <AuthenticatedRoute component={<GuideLocalePreviewPage />} access="guides-edit" />
       </Route>
       <Route exact path="/fc/srp">
         <AuthenticatedRoute component={<SRP />} access="fleet-view" />

@@ -12,6 +12,53 @@ use crate::{
 
 const DATA_DIR: &str = "./data";
 
+const ADMIN: &str = "commanders-manage:admin";
+
+fn is_admin(account: &AuthenticatedAccount) -> bool {
+    account.access.contains(ADMIN)
+}
+
+/// Guide locale file (`<slug>.<locale>.json` for a guide). A new guide is created
+/// with `kind=guide`, but never on top of an existing non-guide page (home, legal, ...).
+fn is_guide_file(filename: &str, kind: Option<&str>) -> bool {
+    match locales::parse_admin_filename(filename) {
+        Some((page, locale)) => {
+            if guides::is_guide_page(&page) {
+                return true;
+            }
+            kind == Some("guide")
+                && page != "home"
+                && page != "nav"
+                && !locales::locale_file_exists(&page, &locale)
+                && !locales::locale_file_exists(&page, "en")
+        }
+        None => false,
+    }
+}
+
+/// Admins can touch every data file; Guide Editors only guide files.
+fn require_file_access(
+    account: &AuthenticatedAccount,
+    filename: &str,
+    kind: Option<&str>,
+) -> Result<(), Madness> {
+    if is_admin(account) {
+        return Ok(());
+    }
+    if account.access.contains("guides-edit") && is_guide_file(filename, kind) {
+        return Ok(());
+    }
+    account.require_access(ADMIN)?;
+    Ok(())
+}
+
+fn require_guides_access(account: &AuthenticatedAccount) -> Result<(), Madness> {
+    if !is_admin(account) {
+        account.require_access("guides-edit")?;
+    }
+    Ok(())
+}
+
 #[derive(Debug, Serialize)]
 struct DataFileInfo {
     name: String,
@@ -59,8 +106,9 @@ fn get_file_info(filename: &str) -> Option<DataFileInfo> {
 
 #[get("/api/admin/data-files")]
 fn list_data_files(account: AuthenticatedAccount) -> Result<Json<DataFilesListResponse>, Madness> {
-    account.require_access("commanders-manage:admin")?;
-    
+    require_guides_access(&account)?;
+    let admin = is_admin(&account);
+
     let mut files = Vec::new();
     
     // List all files in data directory
@@ -71,6 +119,9 @@ fn list_data_files(account: AuthenticatedAccount) -> Result<Json<DataFilesListRe
         let entry = entry.map_err(|e| Madness::BadRequest(format!("Failed to read directory entry: {}", e)))?;
         let path = entry.path();
         
+        if !admin {
+            break; // config files are admin-only
+        }
         if let Some(filename) = path.file_name().and_then(|n| n.to_str()) {
             // Skip backup files
             if filename.contains(".backup.") {
@@ -90,7 +141,9 @@ fn list_data_files(account: AuthenticatedAccount) -> Result<Json<DataFilesListRe
         }
     }
     
-    if let Some((size, requires_reload)) = locales::file_info_language_labels() {
+    if !admin {
+        // Guide Editors only see guide files.
+    } else if let Some((size, requires_reload)) = locales::file_info_language_labels() {
         files.push(DataFileInfo {
             name: locales::LANGUAGE_LABELS_FILENAME.to_string(),
             file_type: "Language labels".to_string(),
@@ -105,6 +158,9 @@ fn list_data_files(account: AuthenticatedAccount) -> Result<Json<DataFilesListRe
         let is_guide = locales::parse_admin_filename(&filename)
             .map(|(page, _)| guides::is_guide_page(&page))
             .unwrap_or(false);
+        if !admin && !is_guide {
+            continue;
+        }
         files.push(DataFileInfo {
             name: filename,
             file_type: if is_guide {
@@ -125,7 +181,7 @@ fn list_data_files(account: AuthenticatedAccount) -> Result<Json<DataFilesListRe
 
 #[get("/api/admin/data-files/<filename>")]
 fn get_data_file(account: AuthenticatedAccount, filename: String) -> Result<String, Madness> {
-    account.require_access("commanders-manage:admin")?;
+    require_file_access(&account, &filename, None)?;
     
     // Validate filename to prevent directory traversal
     if filename.contains("..") || filename.contains("/") || filename.contains("\\") {
@@ -167,7 +223,7 @@ fn save_data_file(
     eprintln!("DEBUG: save_data_file called for filename: {}", filename);
     eprintln!("DEBUG: Input length: {} bytes", input.len());
     
-    account.require_access("commanders-manage:admin")?;
+    require_file_access(&account, &filename, kind.as_deref())?;
     
     // Validate filename
     if filename.contains("..") || filename.contains("/") || filename.contains("\\") {
@@ -249,7 +305,7 @@ fn save_data_file(
 
 #[delete("/api/admin/data-files/<filename>")]
 fn delete_data_file(account: AuthenticatedAccount, filename: String) -> Result<&'static str, Madness> {
-    account.require_access("commanders-manage:admin")?;
+    require_file_access(&account, &filename, None)?;
 
     if filename.contains("..") || filename.contains("/") || filename.contains("\\") {
         return Err(Madness::BadRequest("Invalid filename".to_string()));
@@ -314,7 +370,7 @@ fn list_guide_assets(
     account: AuthenticatedAccount,
     slug: String,
 ) -> Result<Json<GuideAssetsListResponse>, Madness> {
-    account.require_access("commanders-manage:admin")?;
+    require_guides_access(&account)?;
     Ok(Json(GuideAssetsListResponse {
         assets: guides::list_assets(&slug)?,
     }))
@@ -333,7 +389,7 @@ async fn upload_guide_asset(
     filename: String,
     data: Data<'_>,
 ) -> Result<Json<UploadGuideAssetResponse>, Madness> {
-    account.require_access("commanders-manage:admin")?;
+    require_guides_access(&account)?;
     let bytes = data
         .open(10.megabytes())
         .into_bytes()
@@ -357,7 +413,7 @@ fn delete_guide_asset(
     slug: String,
     filename: String,
 ) -> Result<&'static str, Madness> {
-    account.require_access("commanders-manage:admin")?;
+    require_guides_access(&account)?;
     guides::delete_asset(&slug, &filename)?;
     Ok("Asset deleted successfully")
 }

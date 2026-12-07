@@ -113,20 +113,26 @@ impl<'r> FromRequest<'r> for AuthenticatedAccount {
             },
         };
 
-        let access_level =
-            match sqlx::query!("SELECT * FROM admin WHERE character_id=?", token.account_id)
-                .fetch_optional(app.get_db())
-                .await
-            {
-                Err(e) => {
-                    return Outcome::Error((
-                        Status::InternalServerError,
-                        AuthenticationError::DatabaseError(e),
-                    ))
-                }
-                Ok(Some(r)) => r.role,
-                Ok(None) => "user".to_string(),
-            };
+        // Roles of the logged-in character AND its alts: the account gets the highest
+        // of them, so a role sitting on an alt still counts.
+        let roles: Vec<String> = match sqlx::query_scalar::<_, String>(
+            "SELECT role FROM admin WHERE character_id = ? \
+             OR character_id IN (SELECT alt_id FROM alt_character WHERE account_id = ?)",
+        )
+        .bind(token.account_id)
+        .bind(token.account_id)
+        .fetch_all(app.get_db())
+        .await
+        {
+            Err(e) => {
+                return Outcome::Error((
+                    Status::InternalServerError,
+                    AuthenticationError::DatabaseError(e),
+                ))
+            }
+            Ok(r) => r,
+        };
+        let access_level = combine_roles(&roles);
 
         let access_keys = match ACCESS_LEVELS.get(&access_level) {
             Some(l) => l,
@@ -140,6 +146,41 @@ impl<'r> FromRequest<'r> for AuthenticatedAccount {
             access: access_keys,
             window_character_id: token.window_character_id,
         })
+    }
+}
+
+/// Highest FC level found in `roles`, plus guide editing if any of them has it.
+/// e.g. ["trainee-advanced", "guide-editor"] -> "trainee-advanced-guides".
+fn combine_roles(roles: &[String]) -> String {
+    const LEVELS: [&str; 5] = ["trainee", "trainee-advanced", "fc", "fc+", "admin"];
+
+    let mut best: Option<usize> = None;
+    let mut guides = false;
+    for role in roles {
+        let base = match role.strip_suffix("-guides") {
+            Some(b) => {
+                guides = true;
+                b
+            }
+            None => role.as_str(),
+        };
+        if base == "guide-editor" {
+            guides = true;
+            continue;
+        }
+        if let Some(i) = LEVELS.iter().position(|l| *l == base) {
+            if best.map_or(true, |b| i > b) {
+                best = Some(i);
+            }
+        }
+    }
+
+    match best {
+        Some(i) if LEVELS[i] == "admin" => "admin".to_string(),
+        Some(i) if guides => format!("{}-guides", LEVELS[i]),
+        Some(i) => LEVELS[i].to_string(),
+        None if guides => "guide-editor".to_string(),
+        None => "user".to_string(),
     }
 }
 

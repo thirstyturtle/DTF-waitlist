@@ -178,7 +178,17 @@ async fn callback(
                     .fetch_optional(app.get_db())
                     .await?;
 
-                    if is_admin.is_some() {
+                    // A character with its own FC role can still be linked as an alt by
+                    // someone who also has a role (an FC adding their own FC alt), so all
+                    // of one person's characters end up on one account.
+                    let account_is_admin = sqlx::query!(
+                        "SELECT character_id FROM admin WHERE character_id = ?",
+                        account.id
+                    )
+                    .fetch_optional(app.get_db())
+                    .await?;
+
+                    if is_admin.is_some() && account_is_admin.is_none() {
                         return Err(Madness::BadRequest(
                             "Character is flagged as a main and cannot be added as an alt".to_string(),
                         ));

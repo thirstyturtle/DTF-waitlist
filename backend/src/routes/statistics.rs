@@ -457,6 +457,7 @@ pub fn routes() -> Vec<rocket::Route> {
 struct FcUptimeEntry {
     character_id: i64,
     name: String,
+    characters: String,
     fleets_run: i64,
     total_hours: f64,
     month_hours: f64,
@@ -476,6 +477,7 @@ async fn fc_uptime(
     let month_ago = now - 30 * 24 * 3600_i64;
     let year_ago = now - 365 * 24 * 3600_i64;
 
+    // Per boss character
     #[derive(sqlx::FromRow)]
     struct Row {
         character_id: i64,
@@ -490,8 +492,8 @@ async fn fc_uptime(
 
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT
-            main_id as character_id,
-            mc.name,
+            fa.character_id as character_id,
+            c.name,
             CAST(COUNT(DISTINCT fa.fleet_id) AS SIGNED) as fleets_run,
             CAST(SUM(fa.last_seen - fa.first_seen) AS SIGNED) as total_seconds,
             CAST(SUM(CASE WHEN fa.first_seen >= ? THEN fa.last_seen - fa.first_seen ELSE 0 END) AS SIGNED) as month_seconds,
@@ -499,29 +501,78 @@ async fn fc_uptime(
             MIN(fa.first_seen) as first_fleet,
             MAX(fa.last_seen) as last_fleet
         FROM fleet_activity fa
-        JOIN (
-            SELECT id, COALESCE(ac.account_id, id) as main_id
-            FROM `character`
-            LEFT JOIN alt_character ac ON ac.alt_id = id
-        ) char_main ON char_main.id = fa.character_id
-        JOIN `character` mc ON mc.id = char_main.main_id
+        JOIN `character` c ON c.id = fa.character_id
         WHERE fa.is_boss = 1
-        GROUP BY char_main.main_id, mc.name
-        ORDER BY total_seconds DESC"
+        GROUP BY fa.character_id, c.name",
     )
     .bind(month_ago)
     .bind(year_ago)
     .fetch_all(app.get_db())
     .await?;
 
-    Ok(Json(rows.into_iter().map(|r| FcUptimeEntry {
-        character_id: r.character_id,
-        name: r.name,
-        fleets_run: r.fleets_run,
-        total_hours: r.total_seconds as f64 / 3600.0,
-        month_hours: r.month_seconds as f64 / 3600.0,
-        year_hours: r.year_seconds as f64 / 3600.0,
-        first_fleet: r.first_fleet,
-        last_fleet: r.last_fleet,
-    }).collect()))
+    // Group characters into people: every alt link joins two characters, in either
+    // direction, so chains and loops (A->B, B->A, C->B) all end up as one person.
+    let links: Vec<(i64, i64)> =
+        sqlx::query_as("SELECT account_id, alt_id FROM alt_character")
+            .fetch_all(app.get_db())
+            .await?;
+    let roles: std::collections::HashSet<i64> =
+        sqlx::query_scalar::<_, i64>("SELECT character_id FROM admin")
+            .fetch_all(app.get_db())
+            .await?
+            .into_iter()
+            .collect();
+
+    let mut parent: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
+    fn find(parent: &mut std::collections::HashMap<i64, i64>, x: i64) -> i64 {
+        let p = *parent.get(&x).unwrap_or(&x);
+        if p == x {
+            return x;
+        }
+        let root = find(parent, p);
+        parent.insert(x, root);
+        root
+    }
+    for (a, b) in links {
+        let ra = find(&mut parent, a);
+        let rb = find(&mut parent, b);
+        if ra != rb {
+            parent.insert(ra, rb);
+        }
+    }
+
+    let mut people: std::collections::HashMap<i64, Vec<Row>> = std::collections::HashMap::new();
+    for row in rows {
+        let root = find(&mut parent, row.character_id);
+        people.entry(root).or_default().push(row);
+    }
+
+    let mut result: Vec<FcUptimeEntry> = people
+        .into_values()
+        .map(|mut chars| {
+            // Name the row after a character with an FC role, else the one with the most time.
+            chars.sort_by(|a, b| {
+                let ar = roles.contains(&a.character_id);
+                let br = roles.contains(&b.character_id);
+                br.cmp(&ar).then(b.total_seconds.cmp(&a.total_seconds))
+            });
+            let mut names: Vec<String> = chars.iter().map(|c| c.name.clone()).collect();
+            names.sort();
+            let first = &chars[0];
+            FcUptimeEntry {
+                character_id: first.character_id,
+                name: first.name.clone(),
+                characters: names.join(", "),
+                fleets_run: chars.iter().map(|c| c.fleets_run).sum(),
+                total_hours: chars.iter().map(|c| c.total_seconds).sum::<i64>() as f64 / 3600.0,
+                month_hours: chars.iter().map(|c| c.month_seconds).sum::<i64>() as f64 / 3600.0,
+                year_hours: chars.iter().map(|c| c.year_seconds).sum::<i64>() as f64 / 3600.0,
+                first_fleet: chars.iter().filter_map(|c| c.first_fleet).min(),
+                last_fleet: chars.iter().filter_map(|c| c.last_fleet).max(),
+            }
+        })
+        .collect();
+    result.sort_by(|a, b| b.total_hours.partial_cmp(&a.total_hours).unwrap_or(std::cmp::Ordering::Equal));
+
+    Ok(Json(result))
 }

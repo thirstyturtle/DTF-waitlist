@@ -111,7 +111,12 @@ export function FCUptime() {
           {sorted.map((fc, i) => (
             <Tr key={fc.character_id}>
               <Td>{i + 1}</Td>
-              <Td>{fc.name}</Td>
+              <Td>
+                {fc.name}
+                {fc.characters && fc.characters !== fc.name && (
+                  <div style={{ fontSize: "0.8em", opacity: 0.7 }}>{fc.characters}</div>
+                )}
+              </Td>
               <Td>{fc.fleets_run}</Td>
               <Td>{formatHours(fc.month_hours)}</Td>
               <Td>{formatHours(fc.year_hours)}</Td>

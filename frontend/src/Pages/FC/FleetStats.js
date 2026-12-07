@@ -24,7 +24,14 @@ import _ from "lodash";
 import { PilotTags } from "../../Components/Badge";
 import soundFile from "../../Components/Event/notification-error-427345.mp3";
 const marauders = ["Paladin", "Kronos", "Golem", "Vargur"];
-const booster = ["Eos", "Damnation", "Claymore", "Vulture", "Sleipnir", "Astarte", "Absolution", "Nighthawk", ];
+// Boost group: every ship that needs the Command Ships skill, plus Scimitars.
+const booster = [
+  "Absolution", "Damnation", // Amarr
+  "Astarte", "Eos", // Gallente
+  "Claymore", "Sleipnir", // Minmatar
+  "Nighthawk", "Vulture", // Caldari
+  "Scimitar",
+];
 const roleOrder = ["DDD", "MS", "LR", "MTAC", "PS"];
 
 // Hull validation mapping (same as backend)

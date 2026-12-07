@@ -1,0 +1,21 @@
+# Production image for the waitlist SSE server: compiled once, with a pinned
+# Rust version, into a small runtime image. Deploy changes with:
+#   docker compose up -d --build sse
+FROM rust:1.97-slim-bookworm AS build
+WORKDIR /app
+# Build dependencies first so code-only changes rebuild quickly
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir src && echo "fn main() {}" > src/main.rs \
+    && cargo build --release --locked \
+    && rm -rf src
+COPY src ./src
+RUN touch src/main.rs && cargo build --release --locked
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=build /app/target/release/sse-server /app/sse-server
+COPY Rocket.toml /app/Rocket.toml
+EXPOSE 8000
+CMD ["/app/sse-server"]

@@ -39,22 +39,33 @@ fn not_found(_req: &Request) -> String {
 
 #[tokio::main]
 async fn main() {
-    let options = sqlx::mysql::MySqlPoolOptions::new();
-
     let config_file = env::var("WAITLIST_CONFIG").unwrap_or_else(|_| "./config.toml".to_string());
     let raw_config = std::fs::read_to_string(&config_file).expect("Could not load config");
     let config: config::Config = toml::from_str(&raw_config).expect("Could not load config");
 
-    let database = options
-        .idle_timeout(std::time::Duration::from_secs(config.database.idle_timeout))
-        .acquire_timeout(std::time::Duration::from_secs(
-            config.database.connect_timeout,
-        ))
-        .min_connections(config.database.min_connections)
-        .max_connections(config.database.max_connections)
-        .connect(&config.database.url)
-        .await
-        .unwrap();
+    // After a reboot MySQL can still be starting when the backend starts:
+    // retry for up to two minutes instead of crashing on the first attempt.
+    let mut attempt = 1;
+    let database = loop {
+        let result = sqlx::mysql::MySqlPoolOptions::new()
+            .idle_timeout(std::time::Duration::from_secs(config.database.idle_timeout))
+            .acquire_timeout(std::time::Duration::from_secs(
+                config.database.connect_timeout,
+            ))
+            .min_connections(config.database.min_connections)
+            .max_connections(config.database.max_connections)
+            .connect(&config.database.url)
+            .await;
+        match result {
+            Ok(pool) => break pool,
+            Err(e) if attempt < 24 => {
+                eprintln!("Database not ready (attempt {attempt}/24): {e} - retrying in 5s");
+                attempt += 1;
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            }
+            Err(e) => panic!("Could not connect to the database: {e}"),
+        }
+    };
     let database = Arc::new(database);
 
     if config.fleet_updater.enable {

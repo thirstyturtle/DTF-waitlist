@@ -1,0 +1,32 @@
+# syntax=docker/dockerfile:1
+# Production image for the waitlist backend (Rust/Rocket).
+# Deploy a change with:  docker compose up -d --build backend
+# A failed build leaves the running backend untouched.
+#
+# The sqlx query! macros check every SQL query against the real database while
+# compiling, so the build connects to MySQL on 127.0.0.1:3306 (compose sets the
+# build network to host) using a URL passed in as a BuildKit secret: it is
+# never written into an image layer.
+FROM rust:1.96-slim-bookworm AS build
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,id=wl-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=wl-cargo-git,target=/usr/local/cargo/git \
+    --mount=type=cache,id=wl-backend-target,target=/src/target \
+    --mount=type=secret,id=build_db_url,required=true \
+    export DATABASE_URL="$(cat /run/secrets/build_db_url)" \
+    && cargo build --release \
+    && cp target/release/tdf_wl /usr/local/bin/tdf_wl
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=build /usr/local/bin/tdf_wl /usr/local/bin/tdf_wl
+COPY Rocket.toml /app/Rocket.toml
+# Mounted at runtime by docker-compose.yml:
+#   /app/config.toml (read-only), /app/data (fits, guides, yaml - written by the
+#   admin pages), /app/sqlite-shrunk.sqlite (item data, read-only)
+EXPOSE 5000
+CMD ["/usr/local/bin/tdf_wl"]

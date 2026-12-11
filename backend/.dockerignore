@@ -1,0 +1,9 @@
+# Only the source, Cargo files, Rocket.toml and sqlite-shrunk.sqlite (needed at
+# compile time by the type_id! macro) go into the build.
+target/
+config.toml
+data/
+.env
+*.tar
+*.bak*
+*.backup.*

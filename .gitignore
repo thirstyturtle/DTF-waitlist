@@ -30,3 +30,4 @@ sqlite-latest.sqlite
 *.bak.*
 *.backup.*
 *.bak*
+.env

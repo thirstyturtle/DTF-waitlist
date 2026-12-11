@@ -39,7 +39,7 @@ api_key = "YOUR_JANICE_API_KEY"
 
 [discord]
 enabled = true
-srp_webhook_url = "https://discord.com/api/webhooks/1525153339191459952/TjeiRsBvTqr9ESYQWMvH4QUPy6T7K3Oi8GZeGVD1qOtozrFWAudSSRgkAfrJiVWJ7xzu"
+srp_webhook_url = "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
 site_url = ""
 # Optional. Base URL for SRP report links in Discord embeds. If empty, derived from esi.url.
 # Use a full URL with scheme, e.g. http://localhost:3000 or https://waitlist.example.com

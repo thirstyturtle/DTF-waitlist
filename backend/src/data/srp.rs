@@ -193,6 +193,14 @@ pub async fn fetch_corporation_wallet_journal(
 
 
 // Helper function to determine payment type and calculate coverage end date
+// Longest a per_focus payment can need to last: paid right after a despawn, the next
+// spawn can take up to 36 h to appear, and a spawn can run up to 8 days (5 days
+// established + 2 days mobilizing + 1 day withdrawing). In practice the despawn of the
+// focus voids the payment much earlier (spawn bot / incursion updater).
+const MAX_SPAWN_DOWNTIME_HOURS: i64 = 36;
+const MAX_SPAWN_LENGTH_HOURS: i64 = 8 * 24;
+const PER_FOCUS_MAX_HOURS: i64 = MAX_SPAWN_DOWNTIME_HOURS + MAX_SPAWN_LENGTH_HOURS; // 9.5 days
+
 fn determine_srp_coverage(payment_amount: f64, payment_date: chrono::DateTime<chrono::Utc>) -> Option<(String, chrono::DateTime<chrono::Utc>)> {
     // Convert payment amount from millions to decimal format (e.g., 20000000 -> 20.0)
     let payment_amount_decimal = payment_amount / 1_000_000.0;
@@ -228,8 +236,9 @@ fn determine_srp_coverage(payment_amount: f64, payment_date: chrono::DateTime<ch
     // Check if it's a per focus payment
     for (amount, _) in PER_FOCUS_PAYMENTS {
         if (payment_amount_decimal - amount).abs() < 0.01 {
-            // Per focus payment: coverage for 8 days from payment date
-            let coverage_end = payment_date + chrono::Duration::days(8);
+            // Per focus payment: covered until the focus ends (voided at despawn), at most
+            // the longest possible downtime + spawn after the payment
+            let coverage_end = payment_date + chrono::Duration::hours(PER_FOCUS_MAX_HOURS);
             return Some(("per_focus".to_string(), coverage_end));
         }
     }
@@ -372,7 +381,9 @@ pub async fn process_srp_payments(app: &crate::app::Application) -> Result<(), M
     
     // Calculate date range: 8 days ago for initial scan
     let now = chrono::Utc::now();
-    let eight_days_ago = now - chrono::Duration::days(8);
+    // Every run rebuilds srp_payments from the journal, so look back at least as far as
+    // the longest per_focus coverage (+1 day margin), or older payments would vanish.
+    let eight_days_ago = now - chrono::Duration::hours(PER_FOCUS_MAX_HOURS + 24);
     // println!("Scanning for payments from {} to {}", eight_days_ago, now);
 
     // Fetch wallet journal entries
@@ -413,7 +424,7 @@ pub async fn process_srp_payments(app: &crate::app::Application) -> Result<(), M
             .map_err(|_| Madness::BadRequest("Invalid date format".to_string()))?
             .into(); // Convert to UTC
 
-        // Only process entries from the last 8 days
+        // Only process entries inside the lookback window
         if entry_date < eight_days_ago {
             continue;
         }

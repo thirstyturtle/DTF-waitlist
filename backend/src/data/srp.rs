@@ -193,6 +193,95 @@ pub async fn fetch_corporation_wallet_journal(
 
 
 // Helper function to determine payment type and calculate coverage end date
+/// Name of the character who sent a journal payment, from its description.
+fn payer_name(description: &str) -> Option<String> {
+    for sep in [" deposited cash into ", " transferred cash from ", " transferred cash to "] {
+        if let Some((name, _)) = description.split_once(sep) {
+            if !name.is_empty() {
+                return Some(name.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Top-ups: a payment that isn't one of the SRP rates, followed within 24 hours by
+/// more payments from the same character that bring the total to a rate, counts as
+/// ONE payment of the total, dated at the payment that completed it (e.g. 200M by
+/// mistake + 50M later = 250M per focus). The parts are dropped from the list, so
+/// the last part isn't also counted on its own (50M would otherwise be a daily rate).
+fn combine_topups(mut entries: Vec<WalletJournalEntry>) -> Vec<WalletJournalEntry> {
+    let max_rate = PER_FOCUS_PAYMENTS
+        .iter()
+        .chain(DAILY_PAYMENTS.iter())
+        .map(|(a, _)| *a)
+        .fold(0.0, f64::max)
+        * 1_000_000.0;
+    let parsed: Vec<Option<(chrono::DateTime<chrono::Utc>, String)>> = entries
+        .iter()
+        .map(|e| {
+            if e.amount <= 0.0 {
+                return None;
+            }
+            let date = chrono::DateTime::parse_from_rfc3339(&e.date).ok()?.with_timezone(&chrono::Utc);
+            Some((date, payer_name(&e.description)?))
+        })
+        .collect();
+    // oldest first
+    let mut order: Vec<usize> = (0..entries.len()).filter(|&i| parsed[i].is_some()).collect();
+    order.sort_by_key(|&i| parsed[i].as_ref().unwrap().0);
+
+    let mut drop = vec![false; entries.len()];
+    for (pos, &i) in order.iter().enumerate() {
+        if drop[i] {
+            continue;
+        }
+        let (start, ref name) = *parsed[i].as_ref().unwrap();
+        if determine_srp_coverage(entries[i].amount, start).is_some() {
+            continue; // a normal payment
+        }
+        let mut total = entries[i].amount;
+        let mut parts = vec![i];
+        for &j in &order[pos + 1..] {
+            if drop[j] {
+                continue;
+            }
+            let (date_j, ref name_j) = *parsed[j].as_ref().unwrap();
+            if date_j - start > chrono::Duration::hours(24) {
+                break;
+            }
+            if name_j != name {
+                continue;
+            }
+            total += entries[j].amount;
+            parts.push(j);
+            if total > max_rate + 1.0 {
+                break;
+            }
+            if determine_srp_coverage(total, date_j).is_some() {
+                println!(
+                    "SRP top-up: {} paid {:?} ISK in {} transfers -> counted as one payment of {} ISK",
+                    name,
+                    parts.iter().map(|&k| entries[k].amount).collect::<Vec<_>>(),
+                    parts.len(),
+                    total
+                );
+                for &k in &parts[..parts.len() - 1] {
+                    drop[k] = true;
+                }
+                entries[j].amount = total;
+                break;
+            }
+        }
+    }
+    entries
+        .into_iter()
+        .enumerate()
+        .filter(|(k, _)| !drop[*k])
+        .map(|(_, e)| e)
+        .collect()
+}
+
 // Longest a per_focus payment can need to last: paid right after a despawn, the next
 // spawn can take up to 36 h to appear, and a spawn can run up to 8 days (5 days
 // established + 2 days mobilizing + 1 day withdrawing). In practice the despawn of the
@@ -405,6 +494,9 @@ pub async fn process_srp_payments(app: &crate::app::Application) -> Result<(), M
     }
 
      //println!("DEBUG: Got {} new wallet journal entries", entries.len());
+
+    // Payments split over several transfers (wrong amount, then a top-up) count as one
+    let entries = combine_topups(entries);
 
     // Only clear the database if we have new data to process
     // println!("New data found, clearing existing SRP payments from database");

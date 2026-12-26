@@ -48,6 +48,41 @@ const GuideArray = styled.div`
   border-color: ${(props) => props.theme.colors.accent2};
 `;
 
+const SectionTitle = styled.h2`
+  font-size: 1.4em;
+  margin: 1.5em 0 0.5em;
+  padding-bottom: 0.3em;
+  border-bottom: 2px solid ${(props) => props.theme.colors.accent2};
+`;
+
+const GuideGroup = styled.div`
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  justify-content: space-around;
+`;
+
+const CATEGORY_ORDER = ["Boosters", "Logi", "Marauders", "Roles"];
+
+function groupGuides(guides) {
+  const groups = new Map(CATEGORY_ORDER.map((c) => [c, []]));
+  const other = [];
+  for (const guide of guides) {
+    const match = CATEGORY_ORDER.find(
+      (c) => c.toLowerCase() === (guide.category || "").trim().toLowerCase()
+    );
+    if (match) groups.get(match).push(guide);
+    else if (guide.category && guide.category.trim()) {
+      const name = guide.category.trim();
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(guide);
+    } else other.push(guide);
+  }
+  const result = [...groups.entries()].filter(([, list]) => list.length);
+  if (other.length) result.push(["Other", other]);
+  return result;
+}
+
 const DivButton = ({ imageSrc, to, title, subtitle, children }) => (
   <CardMargin>
     <NavLink style={{ textDecoration: "inherit", color: "inherit" }} exact to={to}>
@@ -75,17 +110,24 @@ export function GuideIndex() {
   return (
     <>
       <PageTitle style={{ marginLeft: "40%", marginBottom: "1em" }}>Guides</PageTitle>
-      <GuideArray style={{ justifyContent: "space-around" }}>
+      <GuideArray style={{ display: "block", paddingTop: "1em" }}>
         {loading && <em>Loading guides…</em>}
         {!loading &&
-          publicGuides.map((guide) => (
-            <DivButton
-              key={guide.slug}
-              imageSrc={guide.icon}
-              title={guide.title}
-              subtitle={guide.subtitle}
-              to={guidePath(guide)}
-            />
+          groupGuides(publicGuides).map(([name, list]) => (
+            <section key={name}>
+              <SectionTitle>{name}</SectionTitle>
+              <GuideGroup>
+                {list.map((guide) => (
+                  <DivButton
+                    key={guide.slug}
+                    imageSrc={guide.icon}
+                    title={guide.title}
+                    subtitle={guide.subtitle}
+                    to={guidePath(guide)}
+                  />
+                ))}
+              </GuideGroup>
+            </section>
           ))}
       </GuideArray>
     </>

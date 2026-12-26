@@ -27,6 +27,11 @@ const GUIDE_META_FIELD_DEFS = [
     hint: "Optional image URL for the guide card (e.g. an EVE type icon).",
   },
   {
+    key: "category",
+    label: "Category",
+    hint: "Group on the /guide index: Boosters, Logi, Marauders or Roles. Guides without one are listed under Other.",
+  },
+  {
     key: "section",
     label: "Section",
     hint: "public = /guide index; fc = FC dashboard and /fc/slug routes.",
@@ -58,6 +63,7 @@ export function buildGuideLocaleTemplate(page = "guide") {
     title: `${title} Guide`,
     subtitle: "",
     icon: "",
+    category: "",
     section: "public",
     access: "",
     body: `# ${title}\n\n`,

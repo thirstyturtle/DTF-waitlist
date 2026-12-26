@@ -451,7 +451,7 @@ function DataFilesAdmin() {
         existingPages={existingPages}
         onSubmit={(args) => handleCreateLocale({ ...args, asGuide: true })}
         title="Add guide group"
-        slugHint="Creates data/guides/slug/slug.en.json. Optional JSON fields: title, subtitle, icon, section (public|fc), access."
+        slugHint="Creates data/guides/slug/slug.en.json. Optional JSON fields: title, subtitle, icon, category, section (public|fc), access."
         suggestedSlugs={["ddd", "marauder", "documentation", "trainee"]}
       />
 

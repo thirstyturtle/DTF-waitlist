@@ -57,6 +57,8 @@ pub struct GuideListing {
     pub section: String,
     /// Permission key for FC guides; omitted for public guides.
     pub access: Option<String>,
+    /// Group heading on the guides index (e.g. Boosters, Logi, Marauders, Roles).
+    pub category: Option<String>,
 }
 
 pub fn list_guides() -> Vec<GuideListing> {
@@ -98,6 +100,7 @@ fn guide_listing(slug: &str) -> Result<GuideListing, Madness> {
         icon: optional_string_field(&value, "icon"),
         section,
         access,
+        category: optional_string_field(&value, "category").filter(|s| !s.trim().is_empty()),
     })
 }
 

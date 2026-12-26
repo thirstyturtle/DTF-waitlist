@@ -62,7 +62,7 @@ const GuideGroup = styled.div`
   justify-content: space-around;
 `;
 
-const CATEGORY_ORDER = ["Boosters", "Logi", "Marauders", "Roles"];
+const CATEGORY_ORDER = ["Marauders", "Logi", "Roles", "Boosters"];
 
 function groupGuides(guides) {
   const groups = new Map(CATEGORY_ORDER.map((c) => [c, []]));
